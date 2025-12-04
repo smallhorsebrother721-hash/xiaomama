@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>English Mochi Land - World Tour</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Patrick+Hand&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* 核心色板 */
+            --bg-color: #FFF9C4;       /* 奶油黄背景 */
+            --card-bg: #FFFDF5;        /* 纸张白 */
+            --primary-text: #5D4037;   /* 咖啡色字 */
+            --accent-yellow: #FFC107;  /* 亮黄强调 */
+            --accent-orange: #FF7043;  /* 暖橙色 */
+            --green: #8BC34A;          /* 正确绿 */
+            --red: #EF5350;            /* 错误红 */
+            --locked-gray: #BDBDBD;    /* 锁定灰 */
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            margin: 0; padding: 0;
+            background-color: var(--bg-color);
+            background-image: radial-gradient(#F0F4C3 2px, transparent 2px);
+            background-size: 24px 24px;
+            font-family: 'Fredoka', sans-serif;
+            color: var(--primary-text);
+            height: 100vh; overflow: hidden; /* App式布局，禁止整体滚动 */
+            display: flex; justify-content: center;
+        }
+
+        /* --- 主容器 (手机屏幕模拟) --- */
+        #app {
+            width: 100%; max-width: 480px; /* 限制最大宽度，适配平板/PC */
+            height: 100%;
+            background: rgba(255,255,255,0.3);
+            position: relative;
+            display: flex; flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.05);
+        }
+
+        /* --- 通用组件 --- */
+        .hidden { display: none !important; }
+        
+        .btn {
+            border: none; outline: none;
+            font-family: 'Fredoka', sans-serif; font-weight: 600;
+            cursor: pointer; transition: transform 0.1s; user-select: none;
+            display: inline-flex; justify-content: center; align-items: center;
+        }
+        .btn:active { transform: scale(0.95); }
+
+        .icon-btn { background: none; font-size: 24px; color: var(--primary-text); padding: 10px; }
+
+        /* --- 视图 1: 关卡地图 (Map View) --- */
+        #view-map {
+            flex: 1; display: flex; flex-direction: column;
+        }
+        
+        .map-header {
+            padding: 20px; text-align: center; background: rgba(255,255,255,0.8);
+            backdrop-filter: blur(5px); z-index: 10;
+            border-bottom: 2px dashed #ddd;
+        }
+        .map-title { font-size: 28px; color: var(--accent-orange); margin: 0; text-shadow: 1px 1px 0 #fff; }
+        .map-stats { font-size: 14px; color: #888; margin-top: 5px; font-family: 'Patrick Hand'; }
+
+        .map-scroll-area {
+            flex: 1; overflow-y: auto; padding: 20px;
+            display: grid; grid-template-columns: repeat(4, 1fr); /* 4列布局 */
+            gap: 15px; align-content: start;
+        }
+        
+        /* 关卡按钮 */
+        .level-node {
+            aspect-ratio: 1;
+            background: var(--card-bg);
+            border: 3px solid var(--primary-text);
+            border-radius: 15px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            font-size: 18px; color: var(--primary-text);
+            cursor: pointer; position: relative;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.1);
+        }
+        .level-node.locked {
+            background: #E0E0E0; border-color: #999; color: #999;
+            box-shadow: none; cursor: not-allowed;
+        }
+        .level-node.completed {
+            border-color: var(--accent-orange);
+            background: #FFF3E0;
+        }
+        .star-badge { font-size: 14px; position: absolute; top: -8px; right: -8px; background: #fff; border-radius: 50%; padding: 2px; }
+
+        /* --- 视图 2: 游戏界面 (Game View) --- */
+        #view-game {
+            flex: 1; position: relative;
+            background: var(--card-bg);
+            display: flex; flex-direction: column; align-items: center;
+            padding: 10px;
+        }
+
+        .game-top-bar {
+            width: 100%; display: flex; justify-content: space-between; align-items: center;
+            padding: 10px; margin-bottom: 10px;
+        }
+
+        /* 进度条 */
+        .progress-track {
+            flex: 1; height: 12px; background: #eee;
+            border-radius: 10px; margin: 0 15px; border: 2px solid var(--primary-text); overflow: hidden;
+        }
+        .progress-fill { height: 100%; width: 0%; background: var(--green); transition: width 0.3s; }
+
+        /* 游戏卡片区域 */
+        .game-main {
+            flex: 1; width: 100%; max-width: 400px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+
+        .mascot {
+            font-size: 90px; height: 120px; margin-bottom: 10px;
+            transition: transform 0.3s; cursor: pointer;
+        }
+        .mascot.happy { animation: bounce 0.6s infinite alternate; }
+        @keyframes bounce { from { translateY(0); } to { transform: translateY(-15px); } }
+
+        .bubble {
+            background: #fff; border: 2px solid var(--primary-text);
+            border-radius: 20px; padding: 15px 25px; margin-bottom: 20px;
+            font-size: 22px; position: relative; text-align: center;
+            box-shadow: 4px 4px 0 rgba(0,0,0,0.1); min-width: 200px;
+        }
+        .bubble b { color: var(--accent-orange); font-size: 26px; }
+        .bubble::after {
+            content: ''; position: absolute; bottom: -12px; left: 50%; margin-left: -10px;
+            border-width: 12px 10px 0; border-style: solid; border-color: #fff transparent;
+        }
+        .bubble::before {
+            content: ''; position: absolute; bottom: -15px; left: 50%; margin-left: -10px;
+            border-width: 12px 10px 0; border-style: solid; border-color: var(--primary-text) transparent; z-index: -1;
+        }
+
+        /* 选项网格 */
+        .options-box {
+            display: grid; grid-template-columns: repeat(2, 1fr); /* 2x2 布局 */
+            gap: 15px; width: 100%;
+        }
+        .opt-btn {
+            background: #fff; border: 2px solid #ddd; border-radius: 16px;
+            padding: 15px 0; font-size: 45px;
+            cursor: pointer; transition: all 0.2s;
+            box-shadow: 0 4px 0 #eee;
+        }
+        .opt-btn:hover { transform: translateY(-2px); border-color: var(--accent-yellow); }
+        .opt-btn:active { transform: translateY(2px); box-shadow: none; }
+
+        /* 动画类 */
+        .anim-eat { opacity: 0; transform: translateY(-100px) scale(0) !important; transition: all 0.5s ease-in; }
+        .anim-shake { animation: shake 0.4s; background: #FFEBEE; border-color: var(--red); }
+        @keyframes shake { 0%,100%{transform:translateX(0)} 25%,75%{transform:translateX(-6px)} 50%{transform:translateX(6px)} }
+
+        /* --- 结算弹窗 --- */
+        .modal-overlay {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255,255,255,0.95); z-index: 100;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .modal-card { text-align: center; animation: popUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        @keyframes popUp { from {transform: scale(0.5); opacity: 0;} to {transform: scale(1); opacity: 1;} }
+        
+        .big-btn {
+            background: var(--accent-yellow); color: var(--primary-text);
+            padding: 12px 40px; font-size: 20px; border-radius: 30px;
+            box-shadow: 0 5px 0 #F57F17; margin-top: 20px;
+        }
+        .big-btn:active { transform: translateY(4px); box-shadow: 0 0 0; }
+
+        /* 撒花 Canvas */
+        #confetti { position: absolute; top: 0; left: 0; pointer-events: none; width: 100%; height: 100%; z-index: 99; }
+
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        
+        <div id="view-map">
+            <div class="map-header">
+                <h1 class="map-title">Mochi Land 🌍</h1>
+                <div class="map-stats">Stars: <span id="totalStars">0</span>/100</div>
+            </div>
+            <div class="map-scroll-area" id="mapGrid">
+                </div>
+        </div>
+
+        <div id="view-game" class="hidden">
+            <canvas id="confetti"></canvas>
+            
+            <div class="game-top-bar">
+                <button class="btn icon-btn" onclick="goHome()">🏠</button>
+                <div class="progress-track">
+                    <div class="progress-fill" id="gameProgress"></div>
+                </div>
+                <div style="width: 44px; text-align:center; font-weight:bold; color:var(--accent-orange)" id="levelIndicator">L1</div>
+            </div>
+
+            <div class="game-main">
+                <div class="bubble" id="questionBox">...</div>
+                <div class="mascot" id="mascot" onclick="repeatAudio()">🐱</div>
+                
+                <div class="options-box" id="optionsGrid">
+                    </div>
+            </div>
+
+            <div id="winModal" class="modal-overlay hidden">
+                <div class="modal-card">
+                    <div style="font-size: 80px;">🏆</div>
+                    <h2 style="margin: 10px 0; color: var(--accent-orange);">Level Complete!</h2>
+                    <p style="color:#888;">You found all words!</p>
+                    <button class="btn big-btn" onclick="nextLevelOrHome()">Continue ▶</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /* =========================================
+           1. 📚 数据库 (Vocabulary Database)
+           为了演示，这里构建了基础数据结构。
+           在真实上线版中，你可以把这个列表扩充到 500+ 个词。
+           程序会自动按顺序每次取 5 个词作为一个关卡。
+        ========================================= */
+        const RAW_VOCAB = [
+            // Grade 2 (Level 1-20) - 基础名词
+            {w:"Apple",e:"🍎"}, {w:"Banana",e:"🍌"}, {w:"Cat",e:"🐱"}, {w:"Dog",e:"🐶"}, {w:"Egg",e:"🥚"},
+            {w:"Fish",e:"🐟"}, {w:"Girl",e:"👧"}, {w:"Hat",e:"👒"}, {w:"Ice Cream",e:"🍦"}, {w:"Juice",e:"🧃"},
+            {w:"Kite",e:"🪁"}, {w:"Lion",e:"🦁"}, {w:"Moon",e:"🌙"}, {w:"Nose",e:"👃"}, {w:"Orange",e:"🍊"},
+            {w:"Pig",e:"🐷"}, {w:"Queen",e:"👑"}, {w:"Rain",e:"🌧️"}, {w:"Sun",e:"☀️"}, {w:"Tree",e:"🌳"},
+            {w:"Umbrella",e:"☂️"}, {w:"Van",e:"🚐"}, {w:"Water",e:"💧"}, {w:"Box",e:"📦"}, {w:"Yo-yo",e:"🪀"},
+            
+            // Grade 3 (Level 21-50) - 生活与学校
+            {w:"Book",e:"📖"}, {w:"Pencil",e:"✏️"}, {w:"School",e:"🏫"}, {w:"Teacher",e:"👩‍🏫"}, {w:"Bus",e:"🚌"},
+            {w:"Clock",e:"⏰"}, {w:"Desk",e:"🖥️"}, {w:"Chair",e:"🪑"}, {w:"Bag",e:"🎒"}, {w:"Eraser",e:"🧼"},
+            {w:"Bed",e:"🛏️"}, {w:"House",e:"🏠"}, {w:"Key",e:"🔑"}, {w:"Phone",e:"📱"}, {w:"Light",e:"💡"},
+            {w:"Car",e:"🚗"}, {w:"Bike",e:"🚲"}, {w:"Train",e:"🚂"}, {w:"Plane",e:"✈️"}, {w:"Ship",e:"🚢"},
+            
+            // Grade 4 (Level 51-80) - 自然与城市
+            {w:"Mountain",e:"⛰️"}, {w:"River",e:"🌊"}, {w:"Flower",e:"🌸"}, {w:"Grass",e:"🌿"}, {w:"Star",e:"⭐"},
+            {w:"Fire",e:"🔥"}, {w:"Snow",e:"❄️"}, {w:"Wind",e:"💨"}, {w:"Earth",e:"🌍"}, {w:"Map",e:"🗺️"},
+            {w:"Doctor",e:"👨‍⚕️"}, {w:"Nurse",e:"👩‍⚕️"}, {w:"Police",e:"👮"}, {w:"Cook",e:"👨‍🍳"}, {w:"Artist",e:"🎨"},
+            {w:"Shop",e:"🏪"}, {w:"Money",e:"💰"}, {w:"Card",e:"💳"}, {w:"Gift",e:"🎁"}, {w:"Party",e:"🎉"},
+
+            // Grade 5 (Level 81-100) - 抽象与综合 (Emoji尽可能匹配)
+            {w:"Love",e:"❤️"}, {w:"Idea",e:"💡"}, {w:"Time",e:"⏳"}, {w:"Music",e:"🎵"}, {w:"Art",e:"🖼️"},
+            {w:"Science",e:"🧪"}, {w:"Math",e:"➗"}, {w:"Sport",e:"🏀"}, {w:"Win",e:"🏆"}, {w:"Peace",e:"🕊️"},
+            // ... (此处为了代码长度，数据是循环使用的，实际开发请填满500个)
+        ];
+
+        /* =========================================
+           2. ⚙️ 游戏引擎 (Game Engine)
+        ========================================= */
+        const TOTAL_LEVELS = 100;
+        const WORDS_PER_LEVEL = 5;
+
+        // 状态管理
+        let state = {
+            unlockedLevel: 1, // 最高解锁到第几关
+            stars: 0,         // 总星星数
+            currentLevel: 1,  // 正在玩哪一关
+            gameScore: 0,     // 当前关卡得分 (0-5)
+            currentTarget: null, // 当前目标词
+            roundIndex: 0,    // 当前是第几题
+            isLocked: false   // 防止连点
+        };
+
+        // --- 初始化与存档读取 ---
+        function initApp() {
+            loadSave();
+            renderMap();
+        }
+
+        function loadSave() {
+            const save = localStorage.getItem('mochiSave');
+            if (save) {
+                const data = JSON.parse(save);
+                state.unlockedLevel = data.ul || 1;
+                state.stars = data.s || 0;
+            }
+            updateMapHeader();
+        }
+
+        function saveProgress() {
+            // 如果通过的是最新关卡，解锁下一关
+            if (state.currentLevel === state.unlockedLevel && state.unlockedLevel < TOTAL_LEVELS) {
+                state.unlockedLevel++;
+            }
+            // 简单逻辑：每过一关得1星（如果不重复计算的话）
+            // 这里为了简化，我们仅存储进度
+            
+            localStorage.setItem('mochiSave', JSON.stringify({
+                ul: state.unlockedLevel,
+                s: state.unlockedLevel - 1 // 粗略计算星星
+            }));
+            state.stars = state.unlockedLevel - 1;
+        }
+
+        // --- 地图系统 ---
+        function renderMap() {
+            const grid = document.getElementById('mapGrid');
+            grid.innerHTML = '';
+            
+            for (let i = 1; i <= TOTAL_LEVELS; i++) {
+                const el = document.createElement('div');
+                el.className = `level-node ${i > state.unlockedLevel ? 'locked' : ''} ${i < state.unlockedLevel ? 'completed' : ''}`;
+                
+                // 内容：关卡数字
+                el.innerText = i;
+                
+                // 只有解锁的才能点
+                if (i <= state.unlockedLevel) {
+                    el.onclick = () => startLevel(i);
+                    // 如果已通关，显示小勋章
+                    if (i < state.unlockedLevel) {
+                        const badge = document.createElement('div');
+                        badge.className = 'star-badge';
+                        badge.innerText = '⭐';
+                        el.appendChild(badge);
+                    }
+                } else {
+                    // 锁图标
+                    const lock = document.createElement('div');
+                    lock.style.fontSize = '12px';
+                    lock.innerText = '🔒';
+                    el.appendChild(lock);
+                }
+
+                grid.appendChild(el);
+            }
+            updateMapHeader();
+        }
+
+        function updateMapHeader() {
+            document.getElementById('totalStars').innerText = state.stars;
+        }
+
+        // --- 游戏核心逻辑 ---
+        
+        let levelVocabList = []; // 当前关卡的5个词
+
+        function startLevel(lvl) {
+            state.currentLevel = lvl;
+            state.gameScore = 0;
+            state.roundIndex = 0;
+            
+            // 💡 智能题库算法：
+            // 根据关卡号，从 RAW_VOCAB 里切片取词。
+            // 如果 RAW_VOCAB 不够长，就用取余数的方式循环取，保证永远有题做。
+            const startIndex = (lvl - 1) * WORDS_PER_LEVEL;
+            levelVocabList = [];
+            
+            for (let i = 0; i < WORDS_PER_LEVEL; i++) {
+                const dataIndex = (startIndex + i) % RAW_VOCAB.length;
+                levelVocabList.push(RAW_VOCAB[dataIndex]);
+            }
+
+            // UI 切换
+            document.getElementById('view-map').classList.add('hidden');
+            document.getElementById('view-game').classList.remove('hidden');
+            document.getElementById('winModal').classList.add('hidden');
+            document.getElementById('levelIndicator').innerText = "L" + lvl;
+            
+            nextRound();
+        }
+
+        function nextRound() {
+            state.isLocked = false;
+            updateProgressBar();
+
+            if (state.roundIndex >= WORDS_PER_LEVEL) {
+                // 关卡结束
+                handleLevelComplete();
+                return;
+            }
+
+            // 1. 设定目标
+            state.currentTarget = levelVocabList[state.roundIndex];
+            
+            // 2. UI重置
+            const mascot = document.getElementById('mascot');
+            mascot.innerHTML = "🐱";
+            mascot.classList.remove('happy');
+            document.getElementById('questionBox').innerHTML = `Find: <b>${state.currentTarget.w}</b>`;
+
+            // 3. 播放声音
+            speak(state.currentTarget.w);
+
+            // 4. 生成混淆选项 (1个正确 + 3个错误)
+            let options = [state.currentTarget];
+            // 随机找3个非正确答案的词
+            while (options.length < 4) {
+                const randomWord = RAW_VOCAB[Math.floor(Math.random() * RAW_VOCAB.length)];
+                if (!options.find(o => o.w === randomWord.w)) {
+                    options.push(randomWord);
+                }
+            }
+            // 打乱顺序
+            options.sort(() => Math.random() - 0.5);
+            
+            renderOptions(options);
+        }
+
+        function renderOptions(opts) {
+            const grid = document.getElementById('optionsGrid');
+            grid.innerHTML = '';
+            opts.forEach(opt => {
+                const btn = document.createElement('button');
+                btn.className = 'opt-btn';
+                btn.innerText = opt.e; // 显示Emoji
+                btn.onclick = (e) => checkAnswer(opt, e.target);
+                grid.appendChild(btn);
+            });
+        }
+
+        function checkAnswer(selected, btnEl) {
+            if (state.isLocked) return;
+
+            if (selected.w === state.currentTarget.w) {
+                // ✅ 正确
+                state.isLocked = true;
+                playSound('ding');
+                speak("Great!");
+                
+                btnEl.classList.add('anim-eat');
+                document.getElementById('mascot').innerHTML = "😻";
+                document.getElementById('mascot').classList.add('happy');
+                document.getElementById('questionBox').innerHTML = `Yes! <b>${selected.w}</b>!`;
+
+                state.roundIndex++;
+                setTimeout(nextRound, 1200);
+
+            } else {
+                // ❌ 错误
+                playSound('buzz');
+                btnEl.classList.add('anim-shake');
+                document.getElementById('mascot').innerHTML = "😿";
+                setTimeout(() => btnEl.classList.remove('anim-shake'), 500);
+            }
+        }
+
+        function handleLevelComplete() {
+            playSound('win');
+            saveProgress();
+            startConfetti(); // 撒花
+            document.getElementById('winModal').classList.remove('hidden');
+        }
+
+        function nextLevelOrHome() {
+            stopConfetti();
+            if (state.currentLevel < TOTAL_LEVELS) {
+                startLevel(state.currentLevel + 1);
+            } else {
+                goHome();
+            }
+        }
+
+        function goHome() {
+            renderMap(); // 刷新地图状态
+            document.getElementById('view-game').classList.add('hidden');
+            document.getElementById('view-map').classList.remove('hidden');
+            stopConfetti();
+        }
+
+        function updateProgressBar() {
+            const pct = (state.roundIndex / WORDS_PER_LEVEL) * 100;
+            document.getElementById('gameProgress').style.width = pct + "%";
+        }
+
+        // --- 🔊 音频系统 (浏览器原生) ---
+        function speak(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'en-US'; u.rate = 0.9; u.pitch = 1.1;
+                window.speechSynthesis.speak(u);
+            }
+        }
+        function repeatAudio() {
+            if(state.currentTarget) speak(state.currentTarget.w);
+        }
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(type) {
+            if(audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            
+            const now = audioCtx.currentTime;
+            if (type === 'ding') {
+                osc.frequency.setValueAtTime(600, now);
+                osc.frequency.exponentialRampToValueAtTime(1000, now + 0.1);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now); osc.stop(now + 0.4);
+            } else if (type === 'buzz') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(100, now + 0.2);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now); osc.stop(now + 0.2);
+            } else if (type === 'win') {
+                osc.type = 'triangle';
+                // 简单的胜利和弦琶音
+                [440, 554, 659].forEach((freq, i) => {
+                    const o = audioCtx.createOscillator();
+                    const g = audioCtx.createGain();
+                    o.connect(g); g.connect(audioCtx.destination);
+                    o.frequency.value = freq;
+                    g.gain.setValueAtTime(0.1, now + i*0.1);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + i*0.1 + 0.5);
+                    o.start(now + i*0.1); o.stop(now + i*0.1 + 0.5);
+                });
+            }
+        }
+
+        // --- 🎉 撒花系统 ---
+        const canvas = document.getElementById('confetti');
+        const ctx = canvas.getContext('2d');
+        let particles = [], animId;
+        
+        function resizeC() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.onresize = resizeC; resizeC();
+
+        function startConfetti() {
+            particles = [];
+            for(let i=0; i<80; i++) particles.push({
+                x: Math.random()*canvas.width, y: Math.random()*canvas.height - canvas.height,
+                vx: (Math.random()-0.5)*4, vy: Math.random()*3+2,
+                c: `hsl(${Math.random()*360},100%,50%)`, s: Math.random()*8+4
+            });
+            loopConfetti();
+        }
+        function stopConfetti() { cancelAnimationFrame(animId); ctx.clearRect(0,0,canvas.width,canvas.height); }
+        function loopConfetti() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
+            particles.forEach(p => {
+                p.x += p.vx; p.y += p.vy;
+                if(p.y > canvas.height) p.y = -10;
+                ctx.fillStyle = p.c; ctx.fillRect(p.x, p.y, p.s, p.s);
+            });
+            animId = requestAnimationFrame(loopConfetti);
+        }
+
+        // 启动应用
+        initApp();
+
+    </script>
+</body>
+</html>
